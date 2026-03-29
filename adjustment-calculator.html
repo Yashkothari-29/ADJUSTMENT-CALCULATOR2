@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FundFlow — Adjustment Planner</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#0e0f13;--surface:#16181f;--surface2:#1e2029;--border:#2a2d38;--accent:#f0c040;--accent2:#e07b3f;--green:#4caf82;--red:#e05a5a;--text:#eef0f6;--muted:#7a7f94;--radius:14px;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'Syne',sans-serif;min-height:100vh;padding-bottom:100px;}
+.tabs-bar{display:flex;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:200;}
+.tab-btn{flex:1;padding:15px 6px 13px;border:none;background:transparent;color:var(--muted);font-family:'Syne',sans-serif;font-size:.75rem;font-weight:700;letter-spacing:.07em;text-transform:uppercase;cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent);}
+.tab-panel{display:none;}.tab-panel.active{display:block;}
+.page-header{background:var(--surface);border-bottom:1px solid var(--border);padding:18px 20px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.page-header h1{font-size:1.05rem;font-weight:800;letter-spacing:.08em;color:var(--accent);text-transform:uppercase;}
+.page-header p{font-family:'DM Mono',monospace;font-size:.7rem;color:var(--muted);margin-top:2px;}
+.header-actions{display:flex;gap:6px;flex-shrink:0;}
+.hdr-btn{background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--muted);font-family:'DM Mono',monospace;font-size:.68rem;padding:6px 10px;cursor:pointer;transition:all .2s;white-space:nowrap;}
+.hdr-btn:hover{border-color:var(--accent);color:var(--accent);}
+.hdr-btn.save-pulse{border-color:var(--green);color:var(--green);animation:pulse .4s ease;}
+@keyframes pulse{0%,100%{transform:scale(1);}50%{transform:scale(1.07);}}
+.goal-card{margin:20px 18px 0;background:linear-gradient(135deg,#1e1b10,#1a1f14);border:1.5px solid var(--accent);border-radius:var(--radius);padding:20px 18px;}
+.goal-label{font-family:'DM Mono',monospace;font-size:.67rem;letter-spacing:.12em;color:var(--accent);text-transform:uppercase;margin-bottom:8px;}
+.goal-input-wrap{display:flex;align-items:center;gap:10px;}
+.currency-badge{background:var(--accent);color:#111;font-size:.82rem;font-weight:800;width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.goal-input{background:transparent;border:none;outline:none;color:var(--text);font-family:'DM Mono',monospace;font-size:1.7rem;font-weight:500;width:100%;}
+.goal-input::placeholder{color:var(--border);}
+.progress-wrap{margin:14px 18px 0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;}
+.progress-stats{display:flex;justify-content:space-between;font-family:'DM Mono',monospace;font-size:.72rem;margin-bottom:10px;}
+.stat-lbl{color:var(--muted);}
+.stat-val{font-weight:500;}
+.stat-val.done{color:var(--green);}
+.stat-val.remaining{color:var(--accent2);}
+.progress-bar-bg{height:8px;background:var(--border);border-radius:99px;overflow:hidden;}
+.progress-bar-fill{height:100%;background:linear-gradient(90deg,var(--green),var(--accent));border-radius:99px;transition:width .5s cubic-bezier(.4,0,.2,1);width:0%;}
+.section-head{margin:20px 18px 10px;display:flex;align-items:center;gap:10px;}
+.section-head span{font-size:.67rem;letter-spacing:.13em;color:var(--muted);text-transform:uppercase;font-family:'DM Mono',monospace;white-space:nowrap;}
+.section-line{flex:1;height:1px;background:var(--border);}
+.sources-list{display:flex;flex-direction:column;gap:12px;padding:0 18px;}
+.source-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:15px 15px 13px;position:relative;animation:slideIn .3s ease;}
+@keyframes slideIn{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+.source-card.interest-card{border-color:#3a2a1e;}
+.source-card.free-card{border-color:#1a2e22;}
+.source-card.risk-low{border-left:3px solid var(--green);}
+.source-card.risk-mid{border-left:3px solid var(--accent);}
+.source-card.risk-high{border-left:3px solid var(--accent2);}
+.source-card.risk-danger{border-left:3px solid var(--red);}
+.risk-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:99px;font-family:'DM Mono',monospace;font-size:.6rem;font-weight:500;margin-bottom:9px;}
+.risk-badge.r-low{background:#0e2a1c;color:var(--green);border:1px solid var(--green);}
+.risk-badge.r-mid{background:#1e1b10;color:var(--accent);border:1px solid var(--accent);}
+.risk-badge.r-high{background:#2a1e0e;color:var(--accent2);border:1px solid var(--accent2);}
+.risk-badge.r-danger{background:#2a1010;color:var(--red);border:1px solid var(--red);}
+.risk-dot{width:5px;height:5px;border-radius:50%;background:currentColor;}
+.card-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;}
+.field-group{display:flex;flex-direction:column;gap:4px;flex:1;min-width:82px;}
+.field-lbl{font-family:'DM Mono',monospace;font-size:.6rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;}
+.field-input{background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'DM Mono',monospace;font-size:.88rem;padding:8px 10px;outline:none;width:100%;transition:border-color .2s;}
+.field-input:focus{border-color:var(--accent);}
+.field-input::placeholder{color:var(--border);}
+.field-input:disabled{opacity:.3;}
+.interest-type-toggle{display:flex;gap:6px;margin-top:10px;}
+.toggle-btn{flex:1;padding:7px 0;border-radius:8px;border:1.5px solid var(--border);background:transparent;color:var(--muted);font-family:'Syne',sans-serif;font-size:.73rem;font-weight:600;cursor:pointer;transition:all .2s;}
+.toggle-btn.active-interest{background:#3a200e;border-color:var(--accent2);color:var(--accent2);}
+.toggle-btn.active-free{background:#0e2a1c;border-color:var(--green);color:var(--green);}
+.interest-result{margin-top:10px;background:var(--surface2);border-radius:9px;padding:8px 12px;display:none;gap:14px;flex-wrap:wrap;}
+.interest-result.visible{display:flex;}
+.ir-item{font-family:'DM Mono',monospace;font-size:.72rem;}
+.ir-item .ir-lbl{color:var(--muted);display:block;margin-bottom:2px;font-size:.6rem;}
+.ir-item .ir-val{color:var(--accent2);font-weight:500;}
+.delete-btn{position:absolute;top:12px;right:12px;background:transparent;border:1px solid var(--border);border-radius:6px;color:var(--muted);width:24px;height:24px;font-size:.78rem;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;}
+.delete-btn:hover{border-color:var(--red);color:var(--red);background:#2a1414;}
+.source-num{font-family:'DM Mono',monospace;font-size:.6rem;color:var(--muted);margin-bottom:7px;}
+.add-btn-wrap{padding:14px 18px 0;}
+.add-btn{width:100%;padding:14px;border-radius:var(--radius);border:1.5px dashed var(--border);background:transparent;color:var(--muted);font-family:'Syne',sans-serif;font-size:.86rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;transition:all .2s;}
+.add-btn:hover{border-color:var(--accent);color:var(--accent);background:#1e1b10;}
+.add-icon{width:22px;height:22px;border-radius:6px;background:var(--border);display:flex;align-items:center;justify-content:center;font-size:1rem;transition:background .2s;}
+.add-btn:hover .add-icon{background:var(--accent);color:#111;}
+.done-btn-wrap{padding:16px 18px 0;}
+.done-btn{width:100%;padding:15px;border-radius:var(--radius);border:none;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#111;font-family:'Syne',sans-serif;font-size:.92rem;font-weight:800;letter-spacing:.04em;cursor:pointer;transition:opacity .2s,transform .1s;}
+.done-btn:hover{opacity:.9;}
+.done-btn:active{transform:scale(.98);}
+.status-badge-wrap{padding:12px 18px 0;}
+.status-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:99px;font-size:.72rem;font-weight:700;letter-spacing:.04em;font-family:'DM Mono',monospace;}
+.badge-done{background:#0e2a1c;border:1px solid var(--green);color:var(--green);}
+.badge-partial{background:#2a200e;border:1px solid var(--accent);color:var(--accent);}
+.badge-dot{width:7px;height:7px;border-radius:50%;background:currentColor;}
+.summary-panel{margin:20px 18px 0;background:var(--surface);border:1.5px solid var(--border);border-radius:var(--radius);overflow:hidden;display:none;}
+.summary-panel.visible{display:block;animation:slideIn .4s ease;}
+.summary-header{background:var(--surface2);padding:13px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:8px;}
+.summary-title{font-size:.8rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;}
+.period-toggle{display:flex;background:var(--bg);border-radius:8px;padding:3px;gap:3px;}
+.period-btn{padding:5px 10px;border-radius:6px;border:none;background:transparent;color:var(--muted);font-family:'DM Mono',monospace;font-size:.68rem;cursor:pointer;transition:all .2s;}
+.period-btn.active{background:var(--accent);color:#111;font-weight:500;}
+.summary-body{padding:16px;}
+.summary-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--border);font-size:.84rem;}
+.summary-row:last-child{border-bottom:none;}
+.sr-name{color:var(--muted);font-family:'DM Mono',monospace;font-size:.76rem;}
+.sr-interest{font-family:'DM Mono',monospace;font-size:.76rem;}
+.sr-interest.has-interest{color:var(--accent2);}
+.sr-interest.no-interest{color:var(--green);}
+.total-row{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:linear-gradient(135deg,#1e1b10,#1a1a1a);border-radius:10px;margin-top:12px;border:1px solid var(--accent);}
+.total-lbl{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;font-family:'DM Mono',monospace;color:var(--muted);}
+.total-val{font-size:1.2rem;font-weight:800;color:var(--accent);font-family:'DM Mono',monospace;}
+.export-row{display:flex;gap:8px;margin-top:12px;}
+.export-btn{flex:1;padding:11px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);font-family:'Syne',sans-serif;font-size:.78rem;font-weight:600;cursor:pointer;transition:all .2s;}
+.export-btn:hover{border-color:var(--accent);color:var(--accent);}
+/* TIMELINE */
+.timeline-wrap{padding:0 18px;}
+.timeline-canvas-wrap{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 14px;overflow-x:auto;}
+.timeline-legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+.leg-item{display:flex;align-items:center;gap:6px;font-family:'DM Mono',monospace;font-size:.67rem;color:var(--muted);}
+.leg-dot{width:9px;height:9px;border-radius:3px;flex-shrink:0;}
+/* COMPARISON */
+.compare-plan{padding:0 18px;}
+.compare-plan-header{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:13px 15px;margin-top:14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;}
+.compare-plan-header h3{font-size:.84rem;font-weight:700;letter-spacing:.04em;}
+.plan-badge{font-family:'DM Mono',monospace;font-size:.68rem;padding:3px 10px;border-radius:99px;}
+.plan-a-badge{background:#1a1e30;border:1px solid #4a7af0;color:#4a7af0;}
+.plan-b-badge{background:#1e1a30;border:1px solid #a04af0;color:#a04af0;}
+.plan-form{display:none;padding:12px 0 0;}
+.plan-form.open{display:block;}
+.plan-sources-list{display:flex;flex-direction:column;gap:9px;}
+.plan-source-card{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:11px 12px;position:relative;}
+.plan-card-row{display:flex;gap:7px;flex-wrap:wrap;}
+.plan-field{display:flex;flex-direction:column;gap:3px;flex:1;min-width:78px;}
+.plan-lbl{font-family:'DM Mono',monospace;font-size:.59rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;}
+.plan-input{background:var(--bg);border:1px solid var(--border);border-radius:7px;color:var(--text);font-family:'DM Mono',monospace;font-size:.84rem;padding:7px 9px;outline:none;width:100%;}
+.plan-input:focus{border-color:var(--accent);}
+.plan-del{position:absolute;top:8px;right:8px;background:transparent;border:1px solid var(--border);border-radius:5px;color:var(--muted);width:20px;height:20px;font-size:.7rem;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+.plan-del:hover{color:var(--red);border-color:var(--red);}
+.plan-add-btn{margin-top:9px;width:100%;padding:10px;border-radius:9px;border:1.5px dashed var(--border);background:transparent;color:var(--muted);font-family:'Syne',sans-serif;font-size:.76rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:all .2s;}
+.plan-add-btn:hover{border-color:var(--accent);color:var(--accent);}
+.plan-goal-row{display:flex;align-items:center;gap:8px;padding:8px 0 0;}
+.plan-goal-input{background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:'DM Mono',monospace;font-size:.86rem;padding:7px 11px;outline:none;flex:1;}
+.plan-goal-input:focus{border-color:var(--accent);}
+.compare-btn-wrap{padding:16px 18px 0;}
+.compare-btn{width:100%;padding:14px;border-radius:var(--radius);border:none;background:linear-gradient(135deg,#4a7af0,#a04af0);color:#fff;font-family:'Syne',sans-serif;font-size:.9rem;font-weight:800;cursor:pointer;transition:opacity .2s;}
+.compare-btn:hover{opacity:.88;}
+.compare-result{margin:18px 18px 0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;display:none;}
+.compare-result.visible{display:block;animation:slideIn .3s ease;}
+.compare-result-header{background:var(--surface2);padding:12px 15px;border-bottom:1px solid var(--border);font-size:.8rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;}
+.compare-table{width:100%;border-collapse:collapse;}
+.compare-table th{font-family:'DM Mono',monospace;font-size:.63rem;letter-spacing:.1em;color:var(--muted);text-transform:uppercase;padding:9px 13px;text-align:left;border-bottom:1px solid var(--border);}
+.compare-table td{font-family:'DM Mono',monospace;font-size:.78rem;padding:9px 13px;border-bottom:1px solid var(--border);}
+.compare-table tr:last-child td{border-bottom:none;}
+.better{color:var(--green);font-weight:700;}
+.worse{color:var(--red);}
+.winner-banner{padding:12px 15px;text-align:center;font-size:.78rem;font-weight:700;font-family:'DM Mono',monospace;letter-spacing:.04em;}
+.winner-a{background:#0a1228;color:#4a7af0;}
+.winner-b{background:#120a28;color:#a04af0;}
+.winner-tie{background:#1a1a1a;color:var(--muted);}
+.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--surface);border:1px solid var(--green);color:var(--green);font-family:'DM Mono',monospace;font-size:.73rem;padding:9px 18px;border-radius:99px;opacity:0;transition:all .3s;z-index:9999;white-space:nowrap;pointer-events:none;}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+
+<div class="tabs-bar">
+  <button class="tab-btn active" onclick="switchTab('planner',this)">📋 Planner</button>
+  <button class="tab-btn" onclick="switchTab('timeline',this)">📅 Timeline</button>
+  <button class="tab-btn" onclick="switchTab('compare',this)">⚖️ Compare</button>
+</div>
+
+<!-- ===== PLANNER ===== -->
+<div class="tab-panel active" id="tab-planner">
+  <div class="page-header">
+    <div><h1>FundFlow</h1><p>Adjustment Planner</p></div>
+    <div class="header-actions">
+      <button class="hdr-btn" id="saveBtn" onclick="saveData()">💾 Save</button>
+      <button class="hdr-btn" onclick="loadData()">📂 Load</button>
+      <button class="hdr-btn" onclick="clearData()">🗑 Clear</button>
+    </div>
+  </div>
+  <div class="goal-card">
+    <div class="goal-label">💰 Total Amount to Arrange</div>
+    <div class="goal-input-wrap">
+      <div class="currency-badge">₹</div>
+      <input class="goal-input" id="goalInput" type="number" placeholder="e.g. 2400000" oninput="updateProgress();autoSave();">
+    </div>
+  </div>
+  <div class="progress-wrap" id="progressWrap" style="display:none">
+    <div class="progress-stats">
+      <div><div class="stat-lbl">Arranged</div><div class="stat-val done" id="doneAmt">₹0</div></div>
+      <div style="text-align:center"><div class="stat-lbl">Progress</div><div class="stat-val" id="pct">0%</div></div>
+      <div style="text-align:right"><div class="stat-lbl">Remaining</div><div class="stat-val remaining" id="remAmt">₹0</div></div>
+    </div>
+    <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill"></div></div>
+  </div>
+  <div class="section-head"><span>Sources</span><div class="section-line"></div></div>
+  <div class="sources-list" id="sourcesList"></div>
+  <div class="add-btn-wrap">
+    <button class="add-btn" onclick="addSource()">
+      <div class="add-icon">+</div>Add Money Source
+    </button>
+  </div>
+  <div class="done-btn-wrap">
+    <button class="done-btn" onclick="showSummary()">✓ Adjustment Done — Show Summary</button>
+  </div>
+  <div class="status-badge-wrap" id="statusBadgeWrap" style="display:none"><div id="statusBadge"></div></div>
+  <div class="summary-panel" id="summaryPanel">
+    <div class="summary-header">
+      <div class="summary-title">📊 Interest Summary</div>
+      <div class="period-toggle">
+        <button class="period-btn active" id="btnMonthly" onclick="setPeriod('monthly')">Monthly</button>
+        <button class="period-btn" id="btnAnnual" onclick="setPeriod('annual')">Annual</button>
+      </div>
+    </div>
+    <div class="summary-body" id="summaryBody"></div>
+  </div>
+</div>
+
+<!-- ===== TIMELINE ===== -->
+<div class="tab-panel" id="tab-timeline">
+  <div class="page-header"><div><h1>Timeline</h1><p>Repayment View</p></div></div>
+  <div class="section-head" style="margin-top:20px;"><span>Set tenure per source</span><div class="section-line"></div></div>
+  <div id="tenureInputs" style="padding:0 18px;display:flex;flex-direction:column;gap:9px;"></div>
+  <div class="section-head" style="margin-top:20px;"><span>Repayment Chart</span><div class="section-line"></div></div>
+  <div class="timeline-wrap">
+    <div class="timeline-canvas-wrap">
+      <canvas id="timelineCanvas" style="display:block;width:100%;"></canvas>
+      <div id="timelineLegend" class="timeline-legend" style="margin-top:10px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== COMPARE ===== -->
+<div class="tab-panel" id="tab-compare">
+  <div class="page-header"><div><h1>Compare</h1><p>Plan A vs Plan B</p></div></div>
+  <div class="compare-plan">
+    <div class="compare-plan-header" onclick="togglePlan('A')">
+      <h3>Plan A</h3><span class="plan-badge plan-a-badge">EXPAND</span>
+    </div>
+    <div class="plan-form" id="planFormA">
+      <div class="plan-goal-row">
+        <span style="font-family:'DM Mono',monospace;font-size:.7rem;color:var(--muted);">Goal ₹</span>
+        <input class="plan-goal-input" id="planGoalA" type="number" placeholder="Total to arrange">
+      </div>
+      <div style="margin-top:11px;font-family:'DM Mono',monospace;font-size:.66rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;">Sources</div>
+      <div class="plan-sources-list" id="planSourcesListA" style="margin-top:7px;"></div>
+      <button class="plan-add-btn" onclick="addPlanSource('A')">+ Add Source</button>
+    </div>
+  </div>
+  <div class="compare-plan">
+    <div class="compare-plan-header" onclick="togglePlan('B')">
+      <h3>Plan B</h3><span class="plan-badge plan-b-badge">EXPAND</span>
+    </div>
+    <div class="plan-form" id="planFormB">
+      <div class="plan-goal-row">
+        <span style="font-family:'DM Mono',monospace;font-size:.7rem;color:var(--muted);">Goal ₹</span>
+        <input class="plan-goal-input" id="planGoalB" type="number" placeholder="Total to arrange">
+      </div>
+      <div style="margin-top:11px;font-family:'DM Mono',monospace;font-size:.66rem;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;">Sources</div>
+      <div class="plan-sources-list" id="planSourcesListB" style="margin-top:7px;"></div>
+      <button class="plan-add-btn" onclick="addPlanSource('B')">+ Add Source</button>
+    </div>
+  </div>
+  <div class="compare-btn-wrap">
+    <button class="compare-btn" onclick="runComparison()">⚖️ Compare Plans</button>
+  </div>
+  <div class="compare-result" id="compareResult">
+    <div class="compare-result-header">Comparison Results</div>
+    <div id="compareResultBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const PALETTE=['#4a7af0','#f0c040','#4caf82','#e07b3f','#a04af0','#e05a5a','#4ac8f0','#f04ab4'];
+let sources=[],sourceCounter=0,period='monthly';
+let planSrcA=[],planSrcB=[],planCntA=0,planCntB=0;
+
+function formatINR(n){
+  if(n>=10000000)return'₹'+(n/10000000).toFixed(2)+' Cr';
+  if(n>=100000)return'₹'+(n/100000).toFixed(2)+' L';
+  if(n>=1000)return'₹'+(n/1000).toFixed(1)+'K';
+  return'₹'+Math.round(n);
+}
+function getRisk(rate){
+  if(!rate||rate===0)return{cls:'r-low',card:'risk-low',label:'✦ Free'};
+  if(rate<8)return{cls:'r-low',card:'risk-low',label:'✦ Low Risk'};
+  if(rate<14)return{cls:'r-mid',card:'risk-mid',label:'▲ Moderate'};
+  if(rate<20)return{cls:'r-high',card:'risk-high',label:'⚠ High'};
+  return{cls:'r-danger',card:'risk-danger',label:'🔴 Danger'};
+}
+function showToast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2200);
+}
+
+// ---- TABS ----
+function switchTab(name,btn){
+  document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+  btn.classList.add('active');
+  if(name==='timeline')renderTimeline();
+}
+
+// ---- PLANNER ----
+function addSource(data){
+  sourceCounter++;
+  const id=sourceCounter;
+  const s=data?{...data,id}:{id,name:'',amount:0,rate:0,type:'interest',tenure:12};
+  sources.push(s);
+  const risk=getRisk(s.type==='free'?0:s.rate);
+  const card=document.createElement('div');
+  card.className=`source-card interest-card ${risk.card}`;
+  card.id=`src-${id}`;
+  card.innerHTML=`
+    <div class="source-num">SOURCE #${id}</div>
+    <div class="risk-badge ${risk.cls}" id="rbadge-${id}"><div class="risk-dot"></div><span id="rlbl-${id}">${risk.label}</span></div>
+    <button class="delete-btn" onclick="removeSource(${id})">✕</button>
+    <div class="card-row">
+      <div class="field-group" style="flex:2;min-width:115px">
+        <div class="field-lbl">Source / Name</div>
+        <input class="field-input" type="text" placeholder="e.g. Personal Loan" value="${s.name||''}"
+          oninput="updateField(${id},'name',this.value)">
+      </div>
+      <div class="field-group">
+        <div class="field-lbl">Amount (₹)</div>
+        <input class="field-input" type="number" placeholder="0" value="${s.amount||''}"
+          oninput="updateField(${id},'amount',parseFloat(this.value)||0)">
+      </div>
+      <div class="field-group" style="max-width:86px">
+        <div class="field-lbl">Rate (%/yr)</div>
+        <input class="field-input" id="rate-${id}" type="number" step="0.1" placeholder="0" value="${s.rate||''}"
+          oninput="updateField(${id},'rate',parseFloat(this.value)||0)">
+      </div>
+    </div>
+    <div class="interest-type-toggle">
+      <button class="toggle-btn ${s.type==='interest'?'active-interest':''}" id="tb-int-${id}" onclick="setType(${id},'interest')">🏦 On Interest</button>
+      <button class="toggle-btn ${s.type==='free'?'active-free':''}" id="tb-free-${id}" onclick="setType(${id},'free')">🤝 Free</button>
+    </div>
+    <div class="interest-result" id="ir-${id}">
+      <div class="ir-item"><span class="ir-lbl">MONTHLY</span><span class="ir-val" id="ir-mo-${id}">₹0</span></div>
+      <div class="ir-item"><span class="ir-lbl">ANNUAL</span><span class="ir-val" id="ir-an-${id}">₹0</span></div>
+    </div>`;
+  document.getElementById('sourcesList').appendChild(card);
+  if(s.type==='free'){const ri=document.getElementById(`rate-${id}`);ri.disabled=true;ri.style.opacity='.3';}
+  recalcInterest(id);updateProgress();
+}
+
+function removeSource(id){
+  sources=sources.filter(s=>s.id!==id);
+  document.getElementById(`src-${id}`)?.remove();
+  updateProgress();autoSave();
+}
+
+function updateField(id,field,val){
+  const src=sources.find(s=>s.id===id);if(!src)return;
+  src[field]=val;
+  if(field==='rate'){
+    const risk=getRisk(src.type==='free'?0:val);
+    const card=document.getElementById(`src-${id}`);
+    card.className=`source-card ${src.type==='interest'?'interest-card':'free-card'} ${risk.card}`;
+    document.getElementById(`rbadge-${id}`).className=`risk-badge ${risk.cls}`;
+    document.getElementById(`rlbl-${id}`).textContent=risk.label;
+  }
+  updateProgress();recalcInterest(id);autoSave();
+}
+
+function setType(id,type){
+  const src=sources.find(s=>s.id===id);if(!src)return;
+  src.type=type;
+  const risk=getRisk(type==='free'?0:src.rate);
+  document.getElementById(`src-${id}`).className=`source-card ${type==='interest'?'interest-card':'free-card'} ${risk.card}`;
+  document.getElementById(`tb-int-${id}`).className=`toggle-btn ${type==='interest'?'active-interest':''}`;
+  document.getElementById(`tb-free-${id}`).className=`toggle-btn ${type==='free'?'active-free':''}`;
+  const ri=document.getElementById(`rate-${id}`);
+  if(type==='free'){ri.value='';ri.disabled=true;ri.style.opacity='.3';src.rate=0;}
+  else{ri.disabled=false;ri.style.opacity='1';}
+  document.getElementById(`rbadge-${id}`).className=`risk-badge ${risk.cls}`;
+  document.getElementById(`rlbl-${id}`).textContent=risk.label;
+  recalcInterest(id);updateProgress();autoSave();
+}
+
+function recalcInterest(id){
+  const src=sources.find(s=>s.id===id);if(!src)return;
+  const annual=src.type==='free'?0:(src.amount*src.rate/100);
+  const monthly=annual/12;
+  const irDiv=document.getElementById(`ir-${id}`);
+  if(src.type==='interest'&&src.amount>0&&src.rate>0){
+    irDiv.classList.add('visible');
+    document.getElementById(`ir-mo-${id}`).textContent=formatINR(monthly)+'/mo';
+    document.getElementById(`ir-an-${id}`).textContent=formatINR(annual)+'/yr';
+  }else{irDiv.classList.remove('visible');}
+}
+
+function updateProgress(){
+  const goal=parseFloat(document.getElementById('goalInput').value)||0;
+  const done=sources.reduce((s,x)=>s+x.amount,0);
+  const rem=Math.max(0,goal-done);
+  const pct=goal>0?Math.min(100,(done/goal)*100):0;
+  if(goal>0){
+    document.getElementById('progressWrap').style.display='block';
+    document.getElementById('doneAmt').textContent=formatINR(done);
+    document.getElementById('remAmt').textContent=formatINR(rem);
+    document.getElementById('pct').textContent=pct.toFixed(0)+'%';
+    document.getElementById('progressFill').style.width=pct+'%';
+  }else{document.getElementById('progressWrap').style.display='none';}
+}
+
+function setPeriod(p){
+  period=p;
+  document.getElementById('btnMonthly').className=`period-btn ${p==='monthly'?'active':''}`;
+  document.getElementById('btnAnnual').className=`period-btn ${p==='annual'?'active':''}`;
+  renderSummary();
+}
+
+function showSummary(){
+  document.getElementById('summaryPanel').classList.add('visible');
+  const goal=parseFloat(document.getElementById('goalInput').value)||0;
+  const done=sources.reduce((s,x)=>s+x.amount,0);
+  const rem=Math.max(0,goal-done);
+  const wrap=document.getElementById('statusBadgeWrap');wrap.style.display='block';
+  document.getElementById('statusBadge').innerHTML=rem<=0
+    ?`<div class="status-badge badge-done"><div class="badge-dot"></div>Fully Arranged — ${formatINR(done)} of ${formatINR(goal)}</div>`
+    :`<div class="status-badge badge-partial"><div class="badge-dot"></div>${formatINR(done)} arranged · ${formatINR(rem)} still needed</div>`;
+  renderSummary();
+  document.getElementById('summaryPanel').scrollIntoView({behavior:'smooth',block:'start'});
+}
+
+function renderSummary(){
+  const body=document.getElementById('summaryBody');
+  if(!sources.length){body.innerHTML='<p style="color:var(--muted);font-size:.82rem;text-align:center;padding:14px 0">No sources yet.</p>';return;}
+  let rows='',totalInterest=0;
+  sources.forEach(src=>{
+    const annual=src.type==='free'?0:(src.amount*src.rate/100);
+    const monthly=annual/12;
+    const interest=period==='monthly'?monthly:annual;
+    totalInterest+=interest;
+    const interestStr=src.type==='free'
+      ?'<span class="sr-interest no-interest">0% — Free</span>'
+      :`<span class="sr-interest has-interest">${src.rate}% → ${formatINR(interest)}/${period==='monthly'?'mo':'yr'}</span>`;
+    rows+=`<div class="summary-row"><div><div style="font-weight:600;margin-bottom:2px;font-size:.86rem;">${src.name||'Unnamed'}</div><div class="sr-name">${formatINR(src.amount)}</div></div>${interestStr}</div>`;
+  });
+  const goal=parseFloat(document.getElementById('goalInput').value)||0;
+  const done=sources.reduce((s,x)=>s+x.amount,0);
+  const rem=Math.max(0,goal-done);
+  body.innerHTML=rows+`
+    <div class="total-row">
+      <div>
+        <div class="total-lbl">Total ${period==='monthly'?'Monthly':'Annual'} Interest</div>
+        ${goal>0?`<div style="font-size:.68rem;color:var(--muted);font-family:'DM Mono',monospace;margin-top:3px">${formatINR(done)} of ${formatINR(goal)} arranged</div>`:''}
+      </div>
+      <div class="total-val">${formatINR(totalInterest)}</div>
+    </div>
+    ${rem>0&&goal>0?`<div style="text-align:center;margin-top:10px;font-family:'DM Mono',monospace;font-size:.72rem;color:var(--accent2)">⚠ ${formatINR(rem)} still needs to be arranged</div>`:''}
+    <div class="export-row">
+      <button class="export-btn" onclick="exportPDF()">📄 Export PDF</button>
+      <button class="export-btn" onclick="shareText()">🔗 Copy Summary</button>
+    </div>`;
+}
+
+// ---- SAVE / LOAD ----
+function autoSave(){
+  try{localStorage.setItem('fundflow_v2',JSON.stringify({goal:document.getElementById('goalInput').value,sources,counter:sourceCounter}));}catch(e){}
+}
+function saveData(){
+  autoSave();
+  document.getElementById('saveBtn').classList.add('save-pulse');
+  setTimeout(()=>document.getElementById('saveBtn').classList.remove('save-pulse'),500);
+  showToast('✓ Saved to browser storage');
+}
+function loadData(){
+  try{
+    const raw=localStorage.getItem('fundflow_v2');
+    if(!raw){showToast('No saved data found');return;}
+    const data=JSON.parse(raw);
+    document.getElementById('goalInput').value=data.goal||'';
+    document.getElementById('sourcesList').innerHTML='';
+    sources=[];sourceCounter=0;
+    (data.sources||[]).forEach(s=>addSource(s));
+    updateProgress();showToast('✓ Data loaded');
+  }catch(e){showToast('Error loading data');}
+}
+function clearData(){
+  if(!confirm('Clear all data?'))return;
+  localStorage.removeItem('fundflow_v2');
+  document.getElementById('goalInput').value='';
+  document.getElementById('sourcesList').innerHTML='';
+  sources=[];sourceCounter=0;
+  document.getElementById('progressWrap').style.display='none';
+  document.getElementById('statusBadgeWrap').style.display='none';
+  document.getElementById('summaryPanel').classList.remove('visible');
+  showToast('Cleared');
+}
+
+// ---- EXPORT PDF ----
+function exportPDF(){
+  try{
+    const{jsPDF}=window.jspdf;
+    const doc=new jsPDF({unit:'mm',format:'a4'});
+    const goal=parseFloat(document.getElementById('goalInput').value)||0;
+    const done=sources.reduce((s,x)=>s+x.amount,0);
+    const rem=Math.max(0,goal-done);
+    doc.setFillColor(14,15,19);doc.rect(0,0,210,297,'F');
+    doc.setFillColor(22,24,31);doc.rect(0,0,210,28,'F');
+    doc.setTextColor(240,192,64);doc.setFont('helvetica','bold');doc.setFontSize(14);
+    doc.text('FUNDFLOW — ADJUSTMENT PLANNER',14,16);
+    doc.setTextColor(122,127,148);doc.setFont('helvetica','normal');doc.setFontSize(8);
+    doc.text('Generated: '+new Date().toLocaleString('en-IN'),14,23);
+    let y=38;
+    doc.setTextColor(240,192,64);doc.setFont('helvetica','bold');doc.setFontSize(9);
+    doc.text('GOAL SUMMARY',14,y);y+=7;
+    doc.setTextColor(238,240,246);doc.setFont('helvetica','normal');doc.setFontSize(8.5);
+    doc.text(`Goal: ${formatINR(goal)}   Arranged: ${formatINR(done)}   Remaining: ${formatINR(rem)}`,14,y);y+=10;
+    doc.setTextColor(240,192,64);doc.setFont('helvetica','bold');doc.setFontSize(9);
+    doc.text('SOURCES',14,y);y+=7;
+    let totalMo=0,totalAn=0;
+    sources.forEach((src,i)=>{
+      const an=src.type==='free'?0:(src.amount*src.rate/100);
+      const mo=an/12;totalMo+=mo;totalAn+=an;
+      doc.setFillColor(30,32,41);doc.roundedRect(12,y-4,186,13,2,2,'F');
+      doc.setTextColor(238,240,246);doc.setFont('helvetica','bold');doc.setFontSize(8);
+      doc.text(`${i+1}. ${src.name||'Unnamed'}`,16,y+3);
+      doc.setFont('helvetica','normal');doc.text(formatINR(src.amount),95,y+3);
+      if(src.type==='free'){doc.setTextColor(76,175,130);}else{doc.setTextColor(224,123,63);}
+      doc.text(src.type==='free'?'Interest Free':`${src.rate}% → ${formatINR(mo)}/mo`,145,y+3);
+      y+=15;
+    });
+    y+=3;
+    doc.setFillColor(30,27,16);doc.roundedRect(12,y-4,186,16,3,3,'F');
+    doc.setTextColor(240,192,64);doc.setFont('helvetica','bold');doc.setFontSize(9);
+    doc.text('TOTAL MONTHLY INTEREST',16,y+4);
+    doc.text(formatINR(totalMo)+'/mo',110,y+4);
+    doc.text(formatINR(totalAn)+'/yr',155,y+4);
+    doc.save('FundFlow_Summary.pdf');
+    showToast('PDF downloaded');
+  }catch(e){showToast('PDF error: '+e.message);}
+}
+
+function shareText(){
+  const goal=parseFloat(document.getElementById('goalInput').value)||0;
+  const done=sources.reduce((s,x)=>s+x.amount,0);
+  const rem=Math.max(0,goal-done);
+  let txt='FUNDFLOW SUMMARY\n';
+  txt+=`Goal: ${formatINR(goal)} | Arranged: ${formatINR(done)} | Remaining: ${formatINR(rem)}\n\n`;
+  let totalMo=0;
+  sources.forEach((s,i)=>{
+    const mo=s.type==='free'?0:(s.amount*s.rate/100)/12;
+    totalMo+=mo;
+    txt+=`${i+1}. ${s.name||'Source'}: ${formatINR(s.amount)} @ ${s.rate||0}% (${formatINR(mo)}/mo)\n`;
+  });
+  txt+=`\nTotal Monthly Interest: ${formatINR(totalMo)}`;
+  navigator.clipboard?.writeText(txt).then(()=>showToast('Copied!')).catch(()=>showToast('Copy not supported'));
+}
+
+// ---- TIMELINE ----
+function renderTimeline(){
+  const container=document.getElementById('tenureInputs');
+  container.innerHTML='';
+  if(!sources.length){
+    container.innerHTML='<p style="color:var(--muted);font-size:.8rem;font-family:\'DM Mono\',monospace;padding:4px 0">Add sources in the Planner tab first.</p>';
+    const cv=document.getElementById('timelineCanvas');
+    const ctx=cv.getContext('2d');cv.width=300;cv.height=60;ctx.clearRect(0,0,300,60);
+    document.getElementById('timelineLegend').innerHTML='';return;
+  }
+  sources.forEach((src,i)=>{
+    const row=document.createElement('div');
+    row.style.cssText='display:flex;align-items:center;gap:9px;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:9px 13px;';
+    row.innerHTML=`<div style="width:9px;height:9px;border-radius:3px;background:${PALETTE[i%PALETTE.length]};flex-shrink:0;"></div>
+      <span style="font-family:'DM Mono',monospace;font-size:.76rem;flex:1">${src.name||'Source #'+src.id}</span>
+      <span style="font-family:'DM Mono',monospace;font-size:.68rem;color:var(--muted);">Tenure (mo):</span>
+      <input type="number" min="1" max="360" value="${src.tenure||12}"
+        style="width:58px;background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:'DM Mono',monospace;font-size:.8rem;padding:5px 7px;outline:none;"
+        oninput="sources[${i}].tenure=parseInt(this.value)||12;drawTimeline();">`;
+    container.appendChild(row);
+  });
+  drawTimeline();
+}
+
+function drawTimeline(){
+  const cv=document.getElementById('timelineCanvas');
+  const dpr=window.devicePixelRatio||1;
+  const W=cv.parentElement.clientWidth-28;
+  const rowH=34,pad=8,labelW=110,maxMonths=Math.max(...sources.map(s=>s.tenure||12),1);
+  const H=sources.length*(rowH+pad)+42;
+  cv.width=W*dpr;cv.height=H*dpr;
+  cv.style.width=W+'px';cv.style.height=H+'px';
+  const ctx=cv.getContext('2d');
+  ctx.scale(dpr,dpr);
+  ctx.clearRect(0,0,W,H);
+  const chartW=W-labelW-16;
+  const steps=Math.min(maxMonths<=12?maxMonths:12,24);
+  for(let i=0;i<=steps;i++){
+    const x=labelW+(i/steps)*chartW;
+    ctx.strokeStyle='rgba(42,45,56,0.7)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H-30);ctx.stroke();
+    if(i%Math.max(1,Math.floor(steps/6))===0){
+      ctx.fillStyle='rgba(122,127,148,0.7)';ctx.font=`8px 'DM Mono',monospace`;
+      ctx.textAlign='center';
+      ctx.fillText(Math.round((i/steps)*maxMonths)+'m',x,H-12);
+    }
+  }
+  sources.forEach((src,i)=>{
+    const y=i*(rowH+pad)+6;
+    const tenure=src.tenure||12;
+    const barW=Math.max((tenure/maxMonths)*chartW,8);
+    const col=PALETTE[i%PALETTE.length];
+    ctx.fillStyle='rgba(42,45,56,0.45)';
+    ctx.beginPath();roundRect(ctx,labelW,y,chartW,rowH,6);ctx.fill();
+    const grad=ctx.createLinearGradient(labelW,0,labelW+barW,0);
+    grad.addColorStop(0,col+'cc');grad.addColorStop(1,col+'44');
+    ctx.fillStyle=grad;
+    ctx.beginPath();roundRect(ctx,labelW,y,barW,rowH,6);ctx.fill();
+    ctx.fillStyle='rgba(238,240,246,0.88)';ctx.font=`bold 9px 'Syne',sans-serif`;
+    ctx.textAlign='left';
+    const lbl=(src.name||'Src').substring(0,15);
+    ctx.fillText(lbl,3,y+rowH/2+3);
+    const mo=src.type==='free'?0:(src.amount*src.rate/100)/12;
+    const info=`${formatINR(src.amount)} · ${formatINR(mo)}/mo · ${tenure}mo`;
+    ctx.fillStyle='rgba(238,240,246,0.82)';ctx.font=`8px 'DM Mono',monospace`;
+    if(barW>70)ctx.fillText(info.substring(0,Math.floor(barW/5.5)),labelW+7,y+rowH/2+3);
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(labelW+barW,y+rowH/2,4,0,Math.PI*2);ctx.fill();
+  });
+  document.getElementById('timelineLegend').innerHTML=sources.map((s,i)=>
+    `<div class="leg-item"><div class="leg-dot" style="background:${PALETTE[i%PALETTE.length]}"></div>${s.name||'Source #'+s.id} (${s.tenure||12}mo)</div>`
+  ).join('');
+}
+function roundRect(ctx,x,y,w,h,r){
+  ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();
+}
+
+// ---- COMPARISON ----
+function togglePlan(p){
+  document.getElementById(`planForm${p}`).classList.toggle('open');
+}
+function addPlanSource(plan){
+  const isA=plan==='A';
+  const cnt=isA?++planCntA:++planCntB;
+  const arr=isA?planSrcA:planSrcB;
+  const listId=`planSourcesList${plan}`;
+  arr.push({id:cnt,name:'',amount:0,rate:0});
+  const card=document.createElement('div');
+  card.className='plan-source-card';card.id=`psc-${plan}-${cnt}`;
+  card.innerHTML=`<button class="plan-del" onclick="removePlanSrc('${plan}',${cnt})">✕</button>
+    <div class="plan-card-row">
+      <div class="plan-field" style="flex:2;min-width:105px">
+        <div class="plan-lbl">Name</div>
+        <input class="plan-input" type="text" placeholder="Source name" oninput="setPlanField('${plan}',${cnt},'name',this.value)">
+      </div>
+      <div class="plan-field">
+        <div class="plan-lbl">Amount ₹</div>
+        <input class="plan-input" type="number" placeholder="0" oninput="setPlanField('${plan}',${cnt},'amount',parseFloat(this.value)||0)">
+      </div>
+      <div class="plan-field" style="max-width:74px">
+        <div class="plan-lbl">Rate %</div>
+        <input class="plan-input" type="number" step="0.1" placeholder="0" oninput="setPlanField('${plan}',${cnt},'rate',parseFloat(this.value)||0)">
+      </div>
+    </div>`;
+  document.getElementById(listId).appendChild(card);
+}
+function removePlanSrc(plan,id){
+  if(plan==='A')planSrcA=planSrcA.filter(s=>s.id!==id);
+  else planSrcB=planSrcB.filter(s=>s.id!==id);
+  document.getElementById(`psc-${plan}-${id}`)?.remove();
+}
+function setPlanField(plan,id,field,val){
+  const arr=plan==='A'?planSrcA:planSrcB;
+  const s=arr.find(x=>x.id===id);if(s)s[field]=val;
+}
+function calcStats(srcs,goal){
+  const arr=parseFloat(goal)||0;
+  const total=srcs.reduce((s,x)=>s+x.amount,0);
+  const rem=Math.max(0,arr-total);
+  const mo=srcs.reduce((s,x)=>s+(x.amount*x.rate/100)/12,0);
+  const avgRate=total>0?srcs.reduce((s,x)=>s+(x.rate*(x.amount/total)),0):0;
+  return{total,rem,mo,an:mo*12,avgRate,goal:arr};
+}
+function runComparison(){
+  const gA=document.getElementById('planGoalA').value;
+  const gB=document.getElementById('planGoalB').value;
+  if(!planSrcA.length&&!planSrcB.length){showToast('Add sources to at least one plan');return;}
+  const a=calcStats(planSrcA,gA),b=calcStats(planSrcB,gB);
+  const result=document.getElementById('compareResult');
+  result.classList.add('visible');
+  const winnerMo=a.mo<b.mo?'A':'b.mo<a.mo'?'B':'TIE';
+  const saving=Math.abs(a.mo-b.mo);
+  function cells(va,vb,fmt,lowerBetter=true){
+    const ab=lowerBetter?va<=vb:va>=vb;
+    return`<td class="${ab?'better':''}">${fmt(va)}</td><td class="${!ab?'better':''}">${fmt(vb)}</td>`;
+  }
+  document.getElementById('compareResultBody').innerHTML=`
+    <table class="compare-table">
+      <tr><th>Metric</th><th style="color:#4a7af0">Plan A</th><th style="color:#a04af0">Plan B</th></tr>
+      <tr><td>Goal</td><td>${formatINR(a.goal)}</td><td>${formatINR(b.goal)}</td></tr>
+      <tr><td>Total Arranged</td>${cells(a.total,b.total,formatINR,false)}</tr>
+      <tr><td>Remaining Gap</td>${cells(a.rem,b.rem,formatINR,true)}</tr>
+      <tr><td>Monthly Interest</td>${cells(a.mo,b.mo,formatINR,true)}</tr>
+      <tr><td>Annual Interest</td>${cells(a.an,b.an,formatINR,true)}</tr>
+      <tr><td>Avg Rate</td>${cells(a.avgRate,b.avgRate,v=>v.toFixed(1)+'%',true)}</tr>
+      <tr><td>No. of Sources</td><td>${planSrcA.length}</td><td>${planSrcB.length}</td></tr>
+    </table>
+    <div class="winner-banner ${a.mo<=b.mo?'winner-a':'winner-b'}">
+      ${a.mo<b.mo?'🏆 Plan A cheaper':'a.mo>b.mo'?'🏆 Plan B cheaper':'🤝 Equal cost'} · saves ${formatINR(saving)}/mo in interest
+    </div>`;
+}
+
+// ---- INIT ----
+window.addEventListener('load',()=>{
+  try{
+    const raw=localStorage.getItem('fundflow_v2');
+    if(raw){
+      const data=JSON.parse(raw);
+      if(data.sources&&data.sources.length>0&&confirm('Resume saved session?')){
+        document.getElementById('goalInput').value=data.goal||'';
+        sourceCounter=0;sources=[];
+        (data.sources||[]).forEach(s=>addSource(s));
+        updateProgress();
+      }
+    }
+  }catch(e){}
+});
+</script>
+</body>
+</html>
